@@ -1,0 +1,56 @@
+import script from './slop.user.js';
+
+// An IPv4 address, or the /64 of an IPv6 address (usually one connection).
+function network(ip) {
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = new URL(`http://[${ip}]`).hostname.slice(1, -1).split('::');
+  const a = head ? head.split(':') : [], b = tail ? tail.split(':') : [];
+  return [...a, ...Array(8 - a.length - b.length).fill('0'), ...b].slice(0, 4).join(':');
+}
+
+async function hash(text, secret) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(text))).toHex();
+}
+
+async function scores(db, ids) {
+  const { results } = await db.prepare(
+    `SELECT item_id, COUNT(*) AS n FROM votes WHERE item_id IN (${ids.map(() => '?')}) GROUP BY item_id`,
+  ).bind(...ids).all();
+  return Object.fromEntries(results.map((r) => [r.item_id, r.n]));
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+
+    if (req.method === 'GET' && url.pathname === '/') return Response.redirect(url.origin + '/slop.user.js', 302);
+
+    if (req.method === 'GET' && url.pathname === '/slop.user.js') {
+      const body = script.replaceAll('__SLOP_SERVER__', url.origin).replaceAll('__SLOP_HOST__', url.hostname);
+      return new Response(body, { headers: { 'Content-Type': 'text/javascript; charset=utf-8' } });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/scores') {
+      const ids = (url.searchParams.get('ids') || '').split(',').filter((s) => /^\d{1,12}$/.test(s)).slice(0, 100).map(Number);
+      return Response.json(ids.length ? await scores(env.DB, ids) : {});
+    }
+
+    const id = Number(url.pathname.match(/^\/slop\/(\d{1,12})$/)?.[1]);
+    if (req.method === 'POST' && id) {
+      // Requiring JSON stops other sites from submitting votes with a plain form.
+      if (!req.headers.get('Content-Type')?.startsWith('application/json')) {
+        return Response.json({ error: 'expected application/json' }, { status: 415 });
+      }
+      if (!env.IP_KEY) throw new Error('IP_KEY secret is not set');
+      const voter = await hash(network(req.headers.get('CF-Connecting-IP')), env.IP_KEY);
+      const { success } = await env.LIMITER.limit({ key: voter });
+      if (!success) return Response.json({ error: 'slow down' }, { status: 429 });
+      await env.DB.prepare('INSERT OR IGNORE INTO votes (item_id, voter) VALUES (?, ?)').bind(id, voter).run();
+      return Response.json({ slop: (await scores(env.DB, [id]))[id] });
+    }
+
+    return Response.json({ error: 'not found' }, { status: 404 });
+  },
+};

@@ -1,0 +1,13 @@
+{
+  "name": "slop-hn",
+  "description": "Slop button for Hacker News",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler d1 execute slop --local --file schema.sql && wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

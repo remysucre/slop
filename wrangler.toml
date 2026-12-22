@@ -1,0 +1,19 @@
+name = "slop-hn"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Bundle the userscript as text instead of running it.
+[[rules]]
+type = "Text"
+globs = ["**/*.user.js"]
+fallthrough = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "slop"
+database_id = "683e4100-5a9f-4b58-8649-e7bc7467ff5a"
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 20, period = 60 }
