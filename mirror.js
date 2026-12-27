@@ -28,7 +28,7 @@ function row(it, rank, slop) {
 const page = (rows, p) => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Slop HN</title>
+<title>Sloppy News</title>
 <style>
   body { max-width: 1100px; margin: 8px auto; background: #f6f6ef; color: #828282; font: 10pt Verdana, Geneva, sans-serif; }
   header { background: #ff6600; color: #000; padding: 5px 8px; }
@@ -47,7 +47,7 @@ const page = (rows, p) => `<!doctype html>
   footer a { text-decoration: underline; }
   @media (max-width: 750px) { body { margin: 0; } }
 </style></head><body>
-<header><a href="/"><b>Slop HN</b></a> &nbsp;press slop on stories that are slop</header>
+<header><a href="/"><b>Sloppy News</b></a> &nbsp;hacker news with the missing slop button</header>
 <ol>
 ${rows}
 </ol>
