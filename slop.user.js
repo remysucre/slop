@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Slop HN
 // @namespace    __SLOP_SERVER__
-// @version      1.3
+// @version      1.4
 // @description  Adds a "slop" button to Hacker News and shows how many readers pressed it.
 // @match        https://news.ycombinator.com/*
 // @grant        GM_xmlhttpRequest
@@ -27,14 +27,17 @@
   // Collect stories on this page.
   const stories = [...document.querySelectorAll('tr.athing')].map((row) => {
     const sub = row.nextElementSibling?.querySelector('td.subtext');
-    return { id: row.id, sub, count: document.createElement('span') };
+    return { id: row.id, sub, a: document.createElement('a'), count: document.createElement('span') };
   }).filter((s) => s.sub);
   if (!stories.length) return;
 
-  const showCount = (s, slop) => { s.count.textContent = ` (${slop})`; };
+  const showCount = (s, slop, mod) => {
+    s.count.textContent = ` (${slop})`;
+    if (mod) s.a.style.color = s.count.style.color = '#d00000'; // flagged by a mod
+  };
 
   for (const s of stories) {
-    const a = document.createElement('a');
+    const a = s.a;
     a.href = '#';
     a.textContent = voted[s.id] ? 'slopped' : 'slop';
     if (voted[s.id]) a.style.fontWeight = 'bold';
@@ -45,7 +48,7 @@
       try {
         const r = await req('POST', '/slop/' + s.id);
         if (r.status !== 200) { a.textContent = r.body.error || 'error'; return; }
-        showCount(s, r.body.slop);
+        showCount(s, r.body.slop, r.body.mod);
         voted[s.id] = 1; localStorage.setItem('slop-voted', JSON.stringify(voted));
       } catch { a.textContent = 'error'; }
     });
@@ -54,6 +57,6 @@
   }
 
   req('GET', '/scores?ids=' + stories.map((s) => s.id).join(','))
-    .then((r) => { for (const s of stories) if (r.body[s.id]) showCount(s, r.body[s.id]); })
+    .then((r) => { for (const s of stories) if (r.body[s.id]) showCount(s, r.body[s.id], r.body.mods?.includes(Number(s.id))); })
     .catch(() => {});
 })();

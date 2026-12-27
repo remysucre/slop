@@ -15,14 +15,14 @@ function ago(time) {
   return `${n} ${unit}${n === 1 ? '' : 's'} ago`;
 }
 
-function row(it, rank, slop) {
+function row(it, rank, slop, mod) {
   const comments = `https://news.ycombinator.com/item?id=${it.id}`;
   const link = /^https?:\/\//.test(it.url) ? it.url : comments;
   const site = link === comments ? '' : ` <small>(${esc(new URL(link).hostname.replace(/^www\./, ''))})</small>`;
   const info = it.type === 'job' ? ago(it.time)
     : `${it.score} point${it.score === 1 ? '' : 's'} by ${esc(it.by)} ${ago(it.time)} | <a href="${comments}">${it.descendants ? `${it.descendants} comment${it.descendants === 1 ? '' : 's'}` : 'discuss'}</a>`;
   return `<li value="${rank}"><a class="title" href="${esc(link)}">${esc(it.title)}</a>${site}
-<div>${info} | <a href="#" class="slop" data-id="${it.id}" data-n="${slop}">slop${slop ? ` (${slop})` : ''}</a></div></li>`;
+<div>${info} | <a href="#" class="slop${mod ? ' mod' : ''}" data-id="${it.id}" data-n="${slop}">slop${slop ? ` (${slop})` : ''}</a></div></li>`;
 }
 
 const page = (rows, p) => `<!doctype html>
@@ -42,6 +42,7 @@ const page = (rows, p) => `<!doctype html>
   .title:visited { color: #828282; }
   .slop { padding: 4px 2px; }
   .done { font-weight: bold; }
+  .mod { color: #d00000; }
   .more { margin-left: 40px; color: #000; }
   footer { border-top: 2px solid #ff6600; margin-top: 16px; padding: 10px; text-align: center; font-size: 8pt; }
   footer a { text-decoration: underline; }
@@ -69,6 +70,7 @@ for (const a of document.querySelectorAll('.slop')) {
       const j = await r.json();
       if (!r.ok) { a.textContent = j.error; return; }
       voted[a.dataset.id] = j.slop;
+      if (j.mod) a.classList.add('mod');
       show(a);
       localStorage.setItem('slop-voted', JSON.stringify(voted));
     } catch { a.textContent = 'error'; }
@@ -88,7 +90,7 @@ export async function mirror(p, getScores) {
     const ids = (await getJSON('topstories')).slice(start, start + PER_PAGE);
     const [slop, ...items] = await Promise.all([getScores(ids), ...ids.map((id) => getJSON(`item/${id}`).catch(() => null))]);
     if (!items.some(Boolean)) throw new Error('HN API returned no stories');
-    const rows = items.map((it, i) => it && !it.dead && !it.deleted ? row(it, start + i + 1, slop[it.id] || 0) : '').join('\n');
+    const rows = items.map((it, i) => it && !it.dead && !it.deleted ? row(it, start + i + 1, slop[it.id] || 0, slop.mods.includes(it.id)) : '').join('\n');
     const html = page(rows, p);
     cache.set(p, { at: Date.now(), html });
     return html;

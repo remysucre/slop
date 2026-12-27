@@ -15,11 +15,14 @@ async function hash(text, secret) {
   return new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(text))).toHex();
 }
 
+// Returns { [id]: count, mods: [ids flagged by a mod] }.
 async function scores(db, ids) {
   const { results } = await db.prepare(
-    `SELECT item_id, COUNT(*) AS n FROM votes WHERE item_id IN (${ids.map(() => '?')}) GROUP BY item_id`,
+    `SELECT item_id, COUNT(*) AS n, MAX(voter IN (SELECT voter FROM mods)) AS modded FROM votes WHERE item_id IN (${ids.map(() => '?')}) GROUP BY item_id`,
   ).bind(...ids).all();
-  return Object.fromEntries(results.map((r) => [r.item_id, r.n]));
+  const out = Object.fromEntries(results.map((r) => [r.item_id, r.n]));
+  out.mods = results.filter((r) => r.modded).map((r) => r.item_id);
+  return out;
 }
 
 export default {
@@ -38,7 +41,7 @@ export default {
 
     if (req.method === 'GET' && url.pathname === '/scores') {
       const ids = (url.searchParams.get('ids') || '').split(',').filter((s) => /^\d{1,12}$/.test(s)).slice(0, 100).map(Number);
-      return Response.json(ids.length ? await scores(env.DB, ids) : {});
+      return Response.json(ids.length ? await scores(env.DB, ids) : { mods: [] });
     }
 
     const id = Number(url.pathname.match(/^\/slop\/(\d{1,12})$/)?.[1]);
@@ -52,7 +55,8 @@ export default {
       const { success } = await env.LIMITER.limit({ key: voter });
       if (!success) return Response.json({ error: 'slow down' }, { status: 429 });
       await env.DB.prepare('INSERT OR IGNORE INTO votes (item_id, voter) VALUES (?, ?)').bind(id, voter).run();
-      return Response.json({ slop: (await scores(env.DB, [id]))[id] });
+      const s = await scores(env.DB, [id]);
+      return Response.json({ slop: s[id], mod: s.mods.includes(id) });
     }
 
     return Response.json({ error: 'not found' }, { status: 404 });
