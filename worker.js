@@ -1,4 +1,5 @@
 import script from './slop.user.js';
+import { mirror } from './mirror.js';
 
 // An IPv4 address, or the /64 of an IPv6 address (usually one connection).
 function network(ip) {
@@ -25,7 +26,10 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
 
-    if (req.method === 'GET' && url.pathname === '/') return Response.redirect(url.origin + '/slop.user.js', 302);
+    if (req.method === 'GET' && url.pathname === '/') {
+      const html = await mirror(parseInt(url.searchParams.get('p'), 10), (ids) => scores(env.DB, ids));
+      return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    }
 
     if (req.method === 'GET' && url.pathname === '/slop.user.js') {
       const body = script.replaceAll('__SLOP_SERVER__', url.origin).replaceAll('__SLOP_HOST__', url.hostname);
